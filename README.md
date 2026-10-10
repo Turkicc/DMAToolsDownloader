@@ -1,1 +1,1 @@
-powershell -NoProfile -ExecutionPolicy Bypass -Command "irm 'https://raw.githubusercontent.com/YasasinTurkiye/DMAToolsDownloader/main/DMATOOLS.ps1' | iex"
+This won't work, as i privated the DMA tools!
