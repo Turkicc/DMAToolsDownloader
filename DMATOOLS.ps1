@@ -1,7 +1,6 @@
 [CmdletBinding()]
 param()
 
-# ── Privilege check ───────────────────────────────────────────────────────────
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Write-Host 'This script requires Administrator privileges.' -ForegroundColor Red
     Write-Host 'Please re-run from an elevated PowerShell session.' -ForegroundColor Yellow
@@ -10,7 +9,6 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 
 $ProgressPreference = 'SilentlyContinue'
 
-# ── Required Assemblies & Connection Optimizations ───────────────────────────
 Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue
 
 try {
@@ -21,8 +19,6 @@ try {
 [System.Net.ServicePointManager]::DefaultConnectionLimit = 64
 [System.Net.ServicePointManager]::Expect100Continue = $false
 [System.Net.ServicePointManager]::UseNagleAlgorithm = $false
-
-# ── ANSI palette ──────────────────────────────────────────────────────────────
 $e = [char]27
 
 $White       = "${e}[38;2;245;245;245m"
@@ -35,7 +31,6 @@ $Red         = "${e}[91m"
 $Reset       = "${e}[0m"
 $Bold        = "${e}[1m"
 
-# ── Tool groups ───────────────────────────────────────────────────────────────
 $Groups = [ordered]@{
     'DMA Forensics' = @(
         'https://github.com/YasasinTurkiye/WeLoveDMABypasses/raw/refs/heads/main/Aim Device Scanner.exe'
@@ -48,7 +43,6 @@ $Groups = [ordered]@{
   }
 
 
-# ── Helpers ───────────────────────────────────────────────────────────────────
 function Get-OutputFolder {
     $folder = "C:\DMA Forensics"
     if (-not (Test-Path $folder)) {
@@ -63,12 +57,10 @@ function Get-FilenameFromUrl {
         [System.Net.Http.HttpResponseMessage]$Response = $null
     )
 
-    # 1. Prefer Content-Disposition header if available
     if ($Response -and $Response.Content.Headers.ContentDisposition -and -not [string]::IsNullOrWhiteSpace($Response.Content.Headers.ContentDisposition.FileName)) {
         return $Response.Content.Headers.ContentDisposition.FileName.Trim('"')
     }
 
-    # 2. Check final redirected URI
     if ($Response -and $Response.RequestMessage -and $Response.RequestMessage.RequestUri) {
         $finalPath = $Response.RequestMessage.RequestUri.AbsolutePath
         $finalName = [System.Uri]::UnescapeDataString([System.IO.Path]::GetFileName($finalPath))
@@ -77,12 +69,10 @@ function Get-FilenameFromUrl {
         }
     }
 
-    # 3. Extract from URL path
     $path = ([System.Uri]$Url).AbsolutePath
     return [System.Uri]::UnescapeDataString([System.IO.Path]::GetFileName($path))
 }
 
-# ── Fast sequential HTTP client ───────────────────────────────────────────────
 $HttpHandler = [System.Net.Http.HttpClientHandler]::new()
 try {
     $HttpHandler.AutomaticDecompression = [System.Net.DecompressionMethods]'GZip, Deflate'
@@ -90,13 +80,11 @@ try {
     $HttpHandler.AutomaticDecompression = [System.Net.DecompressionMethods]::GZip
 }
 
-# Reuse the same connection/client across all sequential downloads (HTTP Keep-Alive pool)
 $HttpClient = [System.Net.Http.HttpClient]::new($HttpHandler)
 $HttpClient.Timeout = [TimeSpan]::FromMinutes(10)
 $HttpClient.DefaultRequestHeaders.UserAgent.ParseAdd('DMA-Forensics-Downloader/2.0')
 $HttpClient.DefaultRequestHeaders.ConnectionClose = $false
 
-# 256 KB buffer for high-throughput stream writes
 $BufferSize = 262144
 
 function Invoke-FileDownload {
@@ -118,7 +106,6 @@ function Invoke-FileDownload {
     Write-Host "    ${Grey}↓ $filename${Reset} " -NoNewline
 
     try {
-        # Stream response headers without buffering entire payload into RAM
         $response = $HttpClient.GetAsync($Url, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
         [void]$response.EnsureSuccessStatusCode()
 
@@ -131,7 +118,6 @@ function Invoke-FileDownload {
         $extension = [System.IO.Path]::GetExtension($filename)
         $destPath  = Join-Path $GroupFolder $filename
 
-        # Avoid overwriting another tool with the same filename.
         $n = 2
         while (Test-Path $destPath) {
             $destPath = Join-Path $GroupFolder ("{0}_{1}{2}" -f $baseName, $n, $extension)
@@ -139,7 +125,6 @@ function Invoke-FileDownload {
         }
         $targetFile = $destPath
 
-        # Direct native stream copy to disk
         $fileStream = [System.IO.FileStream]::new($destPath, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None, $BufferSize, [System.IO.FileOptions]::SequentialScan)
         try {
             $netStream = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
@@ -172,7 +157,6 @@ function Show-Banner {
     Write-Host ""
 }
 
-# ── Main ──────────────────────────────────────────────────────────────────────
 Show-Banner
 
 $OutputFolder = Get-OutputFolder
@@ -182,7 +166,6 @@ Write-Host "  ${White}Output folder  ${Gray}$OutputFolder${Reset}"
 Write-Host "  ${Gray}Total tools    ${White}$totalTools${Reset} ${Gray}across $($Groups.Count) groups${Reset}"
 Write-Host ""
 
-# ── Download mode prompt ──────────────────────────────────────────────────────
 Write-Host "  ${White}Download mode:${Reset}"
 Write-Host ""
 Write-Host "    ${Grey}[A]${Gray}  All tools ${Gray}($totalTools files)${Reset}"
@@ -228,7 +211,6 @@ if ($mode -eq 'A') {
     exit 0
 }
 
-# ── Confirmation ──────────────────────────────────────────────────────────────
 Write-Host ""
 Write-Host "  ${White}Selected groups:${Reset}"
 Write-Host ""
@@ -248,13 +230,11 @@ if ($confirm -ne 'Y') {
     exit 0
 }
 
-# ── Setup output folder ───────────────────────────────────────────────────────
 Write-Host ""
 Write-Host "  ${White}Creating ${Grey}$OutputFolder${White}...${Reset}" -NoNewline
 $null = New-Item -ItemType Directory -Path $OutputFolder -Force
 Write-Host " ${Green}✓${Reset}"
 
-# ── Download ──────────────────────────────────────────────────────────────────
 $failed = [System.Collections.Generic.List[string]]::new()
 
 foreach ($groupName in $selectedNames) {
@@ -270,7 +250,6 @@ foreach ($groupName in $selectedNames) {
     }
 }
 
-# ── Summary ───────────────────────────────────────────────────────────────────
 $succeeded = $totalSelected - $failed.Count
 
 Write-Host ""
